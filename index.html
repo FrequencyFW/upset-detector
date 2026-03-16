@@ -1,0 +1,611 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Upset Detector — The Frequency Framework</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@400;500;600;700;900&family=Rajdhani:wght@300;400;500;600;700&family=Share+Tech+Mono&display=swap');
+
+  :root {
+    --bg-deep: #0a0a0f;
+    --bg-card: #0f1118;
+    --bg-card-hover: #141722;
+    --border-subtle: rgba(212, 168, 67, 0.08);
+    --border-active: rgba(212, 168, 67, 0.25);
+    --amber: #d4a843;
+    --amber-dim: rgba(212, 168, 67, 0.6);
+    --amber-glow: rgba(212, 168, 67, 0.15);
+    --red: #dc4f4f;
+    --red-glow: rgba(220, 79, 79, 0.15);
+    --green: #4fdc6f;
+    --green-glow: rgba(79, 220, 111, 0.15);
+    --teal: #64dcdc;
+    --text-primary: #e8e8ec;
+    --text-secondary: #8a8a9a;
+    --text-dim: #55556a;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: var(--bg-deep);
+    color: var(--text-primary);
+    font-family: 'Rajdhani', sans-serif;
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  .bg-grid {
+    position: fixed;
+    top: 0; left: 0; right: 0; bottom: 0;
+    background-image:
+      linear-gradient(rgba(212, 168, 67, 0.02) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(212, 168, 67, 0.02) 1px, transparent 1px);
+    background-size: 40px 40px;
+    z-index: 0;
+  }
+
+  .header {
+    position: relative;
+    z-index: 10;
+    text-align: center;
+    padding: 2.5rem 1.5rem 1rem;
+  }
+
+  .header-badge {
+    display: inline-block;
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 0.6rem;
+    letter-spacing: 0.3em;
+    text-transform: uppercase;
+    color: var(--amber-dim);
+    border: 1px solid var(--border-subtle);
+    padding: 0.25rem 0.8rem;
+    margin-bottom: 1rem;
+    background: rgba(212, 168, 67, 0.03);
+  }
+
+  .header h1 {
+    font-family: 'Orbitron', sans-serif;
+    font-weight: 700;
+    font-size: clamp(1.4rem, 3.5vw, 2rem);
+    letter-spacing: 0.06em;
+    color: var(--text-primary);
+    margin-bottom: 0.3rem;
+  }
+
+  .header h1 span { color: var(--amber); }
+
+  .header-sub {
+    font-family: 'Rajdhani', sans-serif;
+    font-size: 0.9rem;
+    color: var(--text-secondary);
+    letter-spacing: 0.1em;
+    max-width: 500px;
+    margin: 0 auto;
+  }
+
+  .filter-bar {
+    position: relative;
+    z-index: 10;
+    display: flex;
+    justify-content: center;
+    gap: 0.4rem;
+    padding: 1.5rem 1rem;
+    flex-wrap: wrap;
+  }
+
+  .filter-btn {
+    font-family: 'Rajdhani', sans-serif;
+    font-weight: 600;
+    font-size: 0.8rem;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    padding: 0.4rem 1rem;
+    border: 1px solid var(--border-subtle);
+    background: transparent;
+    color: var(--text-secondary);
+    cursor: pointer;
+    transition: all 0.3s ease;
+  }
+
+  .filter-btn:hover {
+    color: var(--text-primary);
+    border-color: var(--border-active);
+    background: var(--amber-glow);
+  }
+
+  .filter-btn.active {
+    color: var(--amber);
+    border-color: var(--amber);
+    background: var(--amber-glow);
+  }
+
+  .container {
+    position: relative;
+    z-index: 10;
+    max-width: 900px;
+    margin: 0 auto;
+    padding: 0 1.5rem 3rem;
+  }
+
+  .legend {
+    display: flex;
+    justify-content: center;
+    gap: 1.5rem;
+    margin-bottom: 1.5rem;
+    flex-wrap: wrap;
+  }
+
+  .legend-item {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 0.6rem;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--text-dim);
+  }
+
+  .legend-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+  }
+
+  .legend-dot.high { background: var(--red); }
+  .legend-dot.med { background: var(--amber); }
+  .legend-dot.low { background: var(--green); }
+
+  .matchup-card {
+    background: var(--bg-card);
+    border: 1px solid var(--border-subtle);
+    margin-bottom: 0.75rem;
+    padding: 1.2rem 1.5rem;
+    transition: all 0.3s ease;
+    position: relative;
+    overflow: hidden;
+    opacity: 0;
+    transform: translateY(8px);
+    animation: fadeUp 0.35s ease forwards;
+  }
+
+  @keyframes fadeUp {
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  .matchup-card::before {
+    content: '';
+    position: absolute;
+    left: 0; top: 0;
+    width: 3px; height: 100%;
+    transition: opacity 0.3s;
+  }
+
+  .matchup-card.risk-high::before { background: var(--red); opacity: 1; }
+  .matchup-card.risk-med::before { background: var(--amber); opacity: 1; }
+  .matchup-card.risk-low::before { background: var(--green); opacity: 0.5; }
+
+  .matchup-card:hover {
+    background: var(--bg-card-hover);
+    border-color: var(--border-active);
+    transform: translateY(-1px);
+  }
+
+  .matchup-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 0.6rem;
+  }
+
+  .matchup-region {
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 0.55rem;
+    letter-spacing: 0.15em;
+    text-transform: uppercase;
+    color: var(--text-dim);
+  }
+
+  .upset-pct {
+    font-family: 'Orbitron', sans-serif;
+    font-weight: 700;
+    font-size: 1.1rem;
+  }
+
+  .upset-pct.high { color: var(--red); }
+  .upset-pct.med { color: var(--amber); }
+  .upset-pct.low { color: var(--green); }
+
+  .matchup-teams {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 1rem;
+    margin-bottom: 0.8rem;
+  }
+
+  .team {
+    flex: 1;
+  }
+
+  .team-seed {
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 0.6rem;
+    color: var(--amber-dim);
+    letter-spacing: 0.1em;
+    margin-bottom: 0.15rem;
+  }
+
+  .team-name {
+    font-family: 'Orbitron', sans-serif;
+    font-weight: 600;
+    font-size: 0.85rem;
+    color: var(--text-primary);
+    letter-spacing: 0.03em;
+  }
+
+  .team-record {
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 0.6rem;
+    color: var(--text-dim);
+    margin-top: 0.1rem;
+  }
+
+  .vs-badge {
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 0.55rem;
+    color: var(--text-dim);
+    letter-spacing: 0.15em;
+    text-transform: uppercase;
+    flex-shrink: 0;
+  }
+
+  .team.right {
+    text-align: right;
+  }
+
+  .layers-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+    gap: 0.4rem;
+    margin-bottom: 0.6rem;
+  }
+
+  .layer-item {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 0.25rem 0.5rem;
+    background: rgba(212, 168, 67, 0.03);
+    border: 1px solid rgba(212, 168, 67, 0.05);
+  }
+
+  .layer-name {
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 0.5rem;
+    color: var(--text-dim);
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+  }
+
+  .layer-score {
+    font-family: 'Orbitron', sans-serif;
+    font-size: 0.6rem;
+    font-weight: 600;
+  }
+
+  .layer-score.flag { color: var(--red); }
+  .layer-score.warn { color: var(--amber); }
+  .layer-score.ok { color: var(--green); }
+
+  .matchup-note {
+    font-family: 'Rajdhani', sans-serif;
+    font-size: 0.8rem;
+    color: var(--text-secondary);
+    line-height: 1.5;
+    border-top: 1px solid rgba(212, 168, 67, 0.05);
+    padding-top: 0.6rem;
+    font-style: italic;
+  }
+
+  .expand-btn {
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 0.55rem;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--amber-dim);
+    background: none;
+    border: 1px solid var(--border-subtle);
+    padding: 0.2rem 0.6rem;
+    cursor: pointer;
+    transition: all 0.2s;
+    margin-top: 0.5rem;
+  }
+
+  .expand-btn:hover {
+    color: var(--amber);
+    border-color: var(--amber);
+    background: var(--amber-glow);
+  }
+
+  .layers-grid.collapsed {
+    display: none;
+  }
+
+  .footer {
+    position: relative;
+    z-index: 10;
+    text-align: center;
+    padding: 2rem 1rem;
+    border-top: 1px solid var(--border-subtle);
+    max-width: 900px;
+    margin: 0 auto;
+  }
+
+  .footer-links {
+    display: flex;
+    justify-content: center;
+    gap: 1.5rem;
+    margin-bottom: 0.8rem;
+    flex-wrap: wrap;
+  }
+
+  .footer-links a {
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 0.6rem;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--text-dim);
+    text-decoration: none;
+    transition: color 0.3s;
+  }
+
+  .footer-links a:hover { color: var(--amber); }
+
+  .footer-copy {
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 0.55rem;
+    color: var(--text-dim);
+  }
+
+  @media (max-width: 600px) {
+    .matchup-teams { flex-direction: column; gap: 0.5rem; text-align: center; }
+    .team.right { text-align: center; }
+    .vs-badge { margin: 0.3rem 0; }
+    .layers-grid { grid-template-columns: repeat(2, 1fr); }
+  }
+</style>
+</head>
+<body>
+
+<div class="bg-grid"></div>
+
+<header class="header">
+  <div class="header-badge">March Madness 2026 — 15-Layer Model</div>
+  <h1>UPSET <span>DETECTOR</span></h1>
+  <div class="header-sub">Every first-round matchup ranked by upset probability using the 15-layer friction model. Sorted by risk.</div>
+</header>
+
+<nav class="filter-bar">
+  <button class="filter-btn active" data-filter="all" onclick="filterRegion('all')">All Regions</button>
+  <button class="filter-btn" data-filter="east" onclick="filterRegion('east')">East</button>
+  <button class="filter-btn" data-filter="south" onclick="filterRegion('south')">South</button>
+  <button class="filter-btn" data-filter="west" onclick="filterRegion('west')">West</button>
+  <button class="filter-btn" data-filter="midwest" onclick="filterRegion('midwest')">Midwest</button>
+</nav>
+
+<div class="container">
+  <div class="legend">
+    <div class="legend-item"><div class="legend-dot high"></div> High Upset Risk (35%+)</div>
+    <div class="legend-item"><div class="legend-dot med"></div> Moderate Risk (20-34%)</div>
+    <div class="legend-item"><div class="legend-dot low"></div> Chalk Likely (&lt;20%)</div>
+  </div>
+
+  <div id="matchups"></div>
+</div>
+
+<footer class="footer">
+  <div class="footer-links">
+    <a href="https://frequencyfw.github.io/Tools/" target="_blank">← Tool Hub</a>
+    <a href="https://frequencyframework.org" target="_blank">Website</a>
+    <a href="https://patreon.com/TheFrequencyFramework" target="_blank">Patreon</a>
+    <a href="https://x.com/TheFrequencyFW" target="_blank">@TheFrequencyFW</a>
+  </div>
+  <div class="footer-copy">© 2026 The Frequency Framework LLC. All rights reserved.</div>
+</footer>
+
+<script>
+// ═══════════════════════════════════════════════════════════════
+// BRACKET DATA — Edit this section to update matchups & results
+// ═══════════════════════════════════════════════════════════════
+
+const MATCHUPS = [
+  // EAST REGION
+  { region: "east", seedH: 1, teamH: "Duke", recH: "32-2", seedL: 16, teamL: "Siena", recL: "23-11",
+    upset: 2, note: "Siena is Gerry McNamara's first tournament as coach. Duke has Cameron Boozer — highest offensive rating in KenPom history. No realistic path.",
+    layers: { seed: 1, momentum: 1, coach: 1, tempo: 2, ft: 2, chalk: 1, line: 1, distraction: 1, sharp: 1, anomaly: 1, diverge: 1, pretremor: 1, sixstep: 1, obfusc: 1, thermo: 1 }},
+  { region: "east", seedH: 8, teamH: "Ohio State", recH: "21-12", seedL: 9, teamL: "TCU", recL: "22-11",
+    upset: 48, note: "Classic 8/9 coin flip. TCU's defensive efficiency edge and tournament experience under Jamie Dixon give them a slight lean. Ohio State's inconsistency down the stretch is a red flag.",
+    layers: { seed: 5, momentum: 6, coach: 5, tempo: 4, ft: 5, chalk: 5, line: 5, distraction: 3, sharp: 6, anomaly: 4, diverge: 5, pretremor: 5, sixstep: 3, obfusc: 3, thermo: 5 }},
+  { region: "east", seedH: 5, teamH: "St. John's", recH: "24-9", seedL: 12, teamL: "N. Iowa", recL: "25-8",
+    upset: 33, note: "The 5/12 upset is the most exploitable pattern in tournament history (35% hit rate since 1985). Northern Iowa has tournament pedigree — remember 2010 vs Kansas and 2016 vs Texas. St. John's is in their first tournament in years.",
+    layers: { seed: 7, momentum: 5, coach: 4, tempo: 5, ft: 4, chalk: 8, line: 4, distraction: 3, sharp: 5, anomaly: 6, diverge: 4, pretremor: 5, sixstep: 3, obfusc: 3, thermo: 5 }},
+  { region: "east", seedH: 4, teamH: "Kansas", recH: "23-10", seedL: 13, teamL: "Cal Baptist", recL: "24-9",
+    upset: 14, note: "Kansas is Kansas in March. Self's tournament record speaks for itself. Cal Baptist is making their first tournament appearance — experience gap is massive.",
+    layers: { seed: 3, momentum: 3, coach: 2, tempo: 3, ft: 3, chalk: 2, line: 2, distraction: 2, sharp: 2, anomaly: 2, diverge: 2, pretremor: 2, sixstep: 2, obfusc: 2, thermo: 2 }},
+  { region: "east", seedH: 6, teamH: "Louisville", recH: "23-10", seedL: 11, teamL: "South Florida", recL: "24-9",
+    upset: 38, note: "South Florida's athletic, up-tempo style creates chaos. Louisville under Pat Kelsey is still building chemistry. The 6/11 line has historically produced upsets at a 37% rate.",
+    layers: { seed: 6, momentum: 6, coach: 4, tempo: 7, ft: 4, chalk: 6, line: 5, distraction: 3, sharp: 5, anomaly: 5, diverge: 5, pretremor: 5, sixstep: 3, obfusc: 3, thermo: 5 }},
+  { region: "east", seedH: 3, teamH: "Michigan State", recH: "26-7", seedL: 14, teamL: "N. Dakota St.", recL: "25-8",
+    upset: 8, note: "Tom Izzo in March. That's the entire analysis. NDSU will compete for 30 minutes but Izzo's tournament coaching record is historically elite.",
+    layers: { seed: 2, momentum: 2, coach: 1, tempo: 3, ft: 3, chalk: 2, line: 2, distraction: 2, sharp: 2, anomaly: 2, diverge: 2, pretremor: 2, sixstep: 2, obfusc: 2, thermo: 2 }},
+  { region: "east", seedH: 7, teamH: "UCLA", recH: "21-12", seedL: 10, teamL: "UCF", recL: "22-11",
+    upset: 44, note: "UCLA's brand exceeds their metrics this year — 21-12 is not elite. UCF has size and defensive identity. The 7/10 line produces upsets 39% of the time. Sharp money may move toward UCF.",
+    layers: { seed: 5, momentum: 5, coach: 4, tempo: 5, ft: 5, chalk: 6, line: 5, distraction: 3, sharp: 6, anomaly: 5, diverge: 5, pretremor: 5, sixstep: 3, obfusc: 4, thermo: 5 }},
+  { region: "east", seedH: 2, teamH: "UConn", recH: "26-7", seedL: 15, teamL: "Furman", recL: "27-7",
+    upset: 10, note: "UConn lost the Big East final but won back-to-back titles in '23-'24. Dan Hurley's March pedigree is proven. Furman had a magical 2023 run but the talent gap here is significant.",
+    layers: { seed: 2, momentum: 3, coach: 1, tempo: 3, ft: 3, chalk: 2, line: 2, distraction: 2, sharp: 2, anomaly: 3, diverge: 2, pretremor: 2, sixstep: 2, obfusc: 2, thermo: 2 }},
+
+  // SOUTH REGION
+  { region: "south", seedH: 1, teamH: "Florida", recH: "28-5", seedL: 16, teamL: "PVAM/Lehigh", recL: "TBD",
+    upset: 2, note: "Defending national champions. Todd Golden's system is proven. First Four winner will be overmatched regardless of which team advances.",
+    layers: { seed: 1, momentum: 2, coach: 1, tempo: 2, ft: 2, chalk: 1, line: 1, distraction: 1, sharp: 1, anomaly: 1, diverge: 1, pretremor: 1, sixstep: 1, obfusc: 1, thermo: 1 }},
+  { region: "south", seedH: 8, teamH: "Clemson", recH: "21-12", seedL: 9, teamL: "Iowa", recL: "22-11",
+    upset: 50, note: "Another pure coin flip. Iowa went 19-4 against unranked teams. Clemson's worst seed in three straight tournament appearances. Edge to Iowa's offensive efficiency.",
+    layers: { seed: 5, momentum: 5, coach: 5, tempo: 5, ft: 5, chalk: 5, line: 5, distraction: 3, sharp: 6, anomaly: 5, diverge: 5, pretremor: 5, sixstep: 3, obfusc: 3, thermo: 5 }},
+  { region: "south", seedH: 5, teamH: "Vanderbilt", recH: "23-11", seedL: 12, teamL: "McNeese", recL: "28-5",
+    upset: 36, note: "McNeese at 28-5 is dangerous. Vanderbilt beat #4 Florida by 17 in the SEC semis but lost the final. The 5/12 pattern strikes again — McNeese's record and confidence are real.",
+    layers: { seed: 7, momentum: 5, coach: 4, tempo: 5, ft: 5, chalk: 8, line: 5, distraction: 3, sharp: 5, anomaly: 6, diverge: 5, pretremor: 5, sixstep: 3, obfusc: 3, thermo: 5 }},
+  { region: "south", seedH: 4, teamH: "Nebraska", recH: "26-6", seedL: 13, teamL: "Troy", recL: "25-8",
+    upset: 22, note: "Nebraska has NEVER won an NCAA Tournament game. 20-0 start then 6-6 in last 12. That's not a slump — it's thermodynamic pressure building. Troy is battle-tested from the Sun Belt. Historic pressure on Nebraska is massive.",
+    layers: { seed: 4, momentum: 7, coach: 5, tempo: 4, ft: 4, chalk: 3, line: 4, distraction: 3, sharp: 4, anomaly: 7, diverge: 4, pretremor: 6, sixstep: 3, obfusc: 3, thermo: 7 }},
+  { region: "south", seedH: 6, teamH: "North Carolina", recH: "22-11", seedL: 11, teamL: "VCU", recL: "24-9",
+    upset: 35, note: "VCU's Havoc defense creates the exact kind of chaos that disrupts blue-blood programs in March. UNC at 22-11 is below their standard. The name on the jersey doesn't score points.",
+    layers: { seed: 6, momentum: 5, coach: 5, tempo: 7, ft: 4, chalk: 6, line: 5, distraction: 3, sharp: 5, anomaly: 5, diverge: 5, pretremor: 5, sixstep: 3, obfusc: 4, thermo: 5 }},
+  { region: "south", seedH: 3, teamH: "Illinois", recH: "24-8", seedL: 14, teamL: "Penn", recL: "22-8",
+    upset: 12, note: "Illinois has the talent and Big Ten pedigree. Penn's Ivy League tournament surge (9-1 last 10) is real but the talent gap is significant. Concussion concern for Penn's leading scorer.",
+    layers: { seed: 2, momentum: 3, coach: 3, tempo: 3, ft: 3, chalk: 2, line: 2, distraction: 2, sharp: 2, anomaly: 3, diverge: 2, pretremor: 2, sixstep: 2, obfusc: 2, thermo: 2 }},
+  { region: "south", seedH: 7, teamH: "Saint Mary's", recH: "25-7", seedL: 10, teamL: "Texas A&M", recL: "21-12",
+    upset: 42, note: "Texas A&M's SEC schedule prepared them for anything. Saint Mary's thrives on pace control but A&M can match their physicality. 7/10 line at 39% historical upset rate.",
+    layers: { seed: 5, momentum: 5, coach: 4, tempo: 5, ft: 5, chalk: 6, line: 5, distraction: 3, sharp: 5, anomaly: 5, diverge: 5, pretremor: 4, sixstep: 3, obfusc: 3, thermo: 5 }},
+  { region: "south", seedH: 2, teamH: "Houston", recH: "27-5", seedL: 15, teamL: "Idaho", recL: "24-9",
+    upset: 6, note: "Houston's defense is suffocating — top 5 in adjusted defensive efficiency. Idaho is in the tournament for the first time since 1990. This is a mismatch.",
+    layers: { seed: 2, momentum: 2, coach: 1, tempo: 2, ft: 3, chalk: 1, line: 1, distraction: 1, sharp: 1, anomaly: 2, diverge: 1, pretremor: 1, sixstep: 1, obfusc: 1, thermo: 1 }},
+
+  // WEST REGION
+  { region: "west", seedH: 1, teamH: "Arizona", recH: "28-5", seedL: 16, teamL: "LIU", recL: "20-13",
+    upset: 1, note: "Arizona won the Big 12 tournament. LIU at 20-13 is the weakest 16-seed in the field. No path.",
+    layers: { seed: 1, momentum: 1, coach: 1, tempo: 1, ft: 2, chalk: 1, line: 1, distraction: 1, sharp: 1, anomaly: 1, diverge: 1, pretremor: 1, sixstep: 1, obfusc: 1, thermo: 1 }},
+  { region: "west", seedH: 8, teamH: "Villanova", recH: "21-12", seedL: 9, teamL: "Utah State", recL: "26-7",
+    upset: 52, note: "Utah State at 26-7 is arguably underseeded. Mountain West champions with a dominant record. Villanova's down year makes this a lean toward the 'upset.' Sharp money should favor Utah State.",
+    layers: { seed: 5, momentum: 7, coach: 5, tempo: 5, ft: 5, chalk: 5, line: 6, distraction: 3, sharp: 7, anomaly: 5, diverge: 6, pretremor: 5, sixstep: 3, obfusc: 3, thermo: 6 }},
+  { region: "west", seedH: 5, teamH: "Wisconsin", recH: "22-11", seedL: 12, teamL: "High Point", recL: "28-5",
+    upset: 30, note: "High Point at 28-5 — they can score. Wisconsin beat Michigan, Illinois, and MSU this year. Nick Boyd hit the FAU Final Four game-winner in 2023. Experience matters, but High Point's offense is legit.",
+    layers: { seed: 6, momentum: 5, coach: 4, tempo: 5, ft: 5, chalk: 7, line: 4, distraction: 3, sharp: 4, anomaly: 5, diverge: 4, pretremor: 4, sixstep: 3, obfusc: 3, thermo: 4 }},
+  { region: "west", seedH: 4, teamH: "Arkansas", recH: "25-8", seedL: 13, teamL: "Hawaii", recL: "24-8",
+    upset: 25, note: "Hawaii — 13 over 4 has a 21% historical hit rate but Arkansas just won the SEC Tournament, beating Florida and Vanderbilt. However, the Razorbacks' travel fatigue and Hawaii's unique tempo could create friction.",
+    layers: { seed: 4, momentum: 3, coach: 3, tempo: 5, ft: 4, chalk: 4, line: 3, distraction: 3, sharp: 4, anomaly: 5, diverge: 3, pretremor: 3, sixstep: 3, obfusc: 3, thermo: 4 }},
+  { region: "west", seedH: 6, teamH: "BYU", recH: "24-9", seedL: 11, teamL: "TEX/NC State", recL: "TBD",
+    upset: 40, note: "First Four winner brings elimination-game intensity. Whether it's Texas or NC State, both have power conference DNA and tournament experience. BYU's road to here was solid but 6/11 is historically volatile.",
+    layers: { seed: 6, momentum: 6, coach: 5, tempo: 5, ft: 4, chalk: 6, line: 5, distraction: 3, sharp: 5, anomaly: 5, diverge: 5, pretremor: 5, sixstep: 3, obfusc: 3, thermo: 5 }},
+  { region: "west", seedH: 3, teamH: "Gonzaga", recH: "27-5", seedL: 14, teamL: "Kennesaw St.", recL: "25-9",
+    upset: 9, note: "Gonzaga's tournament consistency under Few is remarkable. Kennesaw State will compete but the WCC champion has too much firepower.",
+    layers: { seed: 2, momentum: 2, coach: 1, tempo: 3, ft: 3, chalk: 2, line: 2, distraction: 2, sharp: 2, anomaly: 2, diverge: 2, pretremor: 2, sixstep: 2, obfusc: 2, thermo: 2 }},
+  { region: "west", seedH: 7, teamH: "Miami (OH)", recH: "31-2", seedL: 10, teamL: "Missouri", recL: "21-12",
+    upset: 38, note: "Wait — is the 7-seed actually the underdog narrative? Miami (OH) went 31-1 in the regular season but lost the MAC final and barely got in. Missouri's SEC pedigree vs Miami's historic season. This is a narrative collision.",
+    layers: { seed: 5, momentum: 6, coach: 4, tempo: 5, ft: 5, chalk: 5, line: 6, distraction: 3, sharp: 5, anomaly: 7, diverge: 6, pretremor: 5, sixstep: 3, obfusc: 4, thermo: 5 }},
+  { region: "west", seedH: 2, teamH: "Purdue", recH: "27-7", seedL: 15, teamL: "Queens", recL: "26-7",
+    upset: 7, note: "Purdue just won the Big Ten Tournament and jumped to a 2-seed. Queens is making their first ever tournament appearance. Debut magic exists but Purdue's size and momentum are overwhelming.",
+    layers: { seed: 2, momentum: 1, coach: 2, tempo: 3, ft: 3, chalk: 2, line: 1, distraction: 2, sharp: 2, anomaly: 2, diverge: 2, pretremor: 2, sixstep: 2, obfusc: 2, thermo: 2 }},
+
+  // MIDWEST REGION
+  { region: "midwest", seedH: 1, teamH: "Michigan", recH: "28-5", seedL: 16, teamL: "UMBC/Howard", recL: "TBD",
+    upset: 3, note: "Michigan lost the Big Ten final to Purdue but Yaxel Lendeborg is a generational transfer talent. UMBC made history in 2018 vs Virginia, but lightning doesn't strike the same 16-seed twice.",
+    layers: { seed: 1, momentum: 2, coach: 2, tempo: 2, ft: 2, chalk: 1, line: 1, distraction: 1, sharp: 1, anomaly: 2, diverge: 1, pretremor: 1, sixstep: 1, obfusc: 1, thermo: 1 }},
+  { region: "midwest", seedH: 8, teamH: "Georgia", recH: "20-13", seedL: 9, teamL: "Saint Louis", recL: "25-7",
+    upset: 55, note: "Saint Louis at 25-7 with 40%+ three-point shooting. Robbie Avila is a viral star and legitimate scorer. Georgia at 20-13 is the weakest 8-seed in the field. This is the model's #1 upset pick.",
+    layers: { seed: 5, momentum: 7, coach: 5, tempo: 5, ft: 6, chalk: 5, line: 7, distraction: 3, sharp: 7, anomaly: 6, diverge: 7, pretremor: 6, sixstep: 3, obfusc: 3, thermo: 7 }},
+  { region: "midwest", seedH: 5, teamH: "Texas Tech", recH: "23-10", seedL: 12, teamL: "Akron", recL: "26-7",
+    upset: 32, note: "The 5/12 pattern — 35% historical. Akron at 26-7 won the MAC. Texas Tech has the pedigree but this seed line is where brackets die every year.",
+    layers: { seed: 7, momentum: 5, coach: 4, tempo: 5, ft: 4, chalk: 8, line: 4, distraction: 3, sharp: 5, anomaly: 5, diverge: 4, pretremor: 5, sixstep: 3, obfusc: 3, thermo: 5 }},
+  { region: "midwest", seedH: 4, teamH: "Alabama", recH: "22-11", seedL: 13, teamL: "Hofstra", recL: "26-7",
+    upset: 24, note: "Alabama at 22-11 is underperforming relative to talent. Hofstra hasn't been in the tournament since 2001 but their senior-heavy roster and 26-7 record are legit. Alabama's defensive inconsistency creates an opening.",
+    layers: { seed: 4, momentum: 4, coach: 3, tempo: 5, ft: 4, chalk: 4, line: 4, distraction: 3, sharp: 4, anomaly: 5, diverge: 4, pretremor: 4, sixstep: 3, obfusc: 3, thermo: 4 }},
+  { region: "midwest", seedH: 6, teamH: "Tennessee", recH: "24-9", seedL: 11, teamL: "M-OH/SMU", recL: "TBD",
+    upset: 37, note: "First Four survivor brings fire. If it's Miami (OH) at 31-2, Tennessee gets a team with an absurd record and 52.4% FG — highest in Division I. If it's SMU, they get BJ Edwards back. Either way, 6/11 is historically dangerous.",
+    layers: { seed: 6, momentum: 6, coach: 4, tempo: 6, ft: 5, chalk: 6, line: 5, distraction: 3, sharp: 5, anomaly: 6, diverge: 5, pretremor: 5, sixstep: 3, obfusc: 3, thermo: 5 }},
+  { region: "midwest", seedH: 3, teamH: "Virginia", recH: "24-8", seedL: 14, teamL: "Wright State", recL: "24-9",
+    upset: 11, note: "Virginia's pack-line defense controls tempo. Wright State will struggle to score in the halfcourt. Virginia's been here before — they know how to grind out March wins (minus that one time).",
+    layers: { seed: 2, momentum: 3, coach: 2, tempo: 2, ft: 3, chalk: 2, line: 2, distraction: 2, sharp: 2, anomaly: 3, diverge: 2, pretremor: 2, sixstep: 2, obfusc: 2, thermo: 2 }},
+  { region: "midwest", seedH: 7, teamH: "Kentucky", recH: "21-12", seedL: 10, teamL: "Santa Clara", recL: "24-9",
+    upset: 43, note: "Kentucky at 21-12 is living on name alone this year. Mark Pope's first season in Lexington has been rocky. Santa Clara nearly won the WCC title and has legitimate tournament-level talent. The blue blood discount is a mispricing.",
+    layers: { seed: 5, momentum: 5, coach: 5, tempo: 5, ft: 5, chalk: 6, line: 5, distraction: 3, sharp: 6, anomaly: 5, diverge: 5, pretremor: 5, sixstep: 3, obfusc: 4, thermo: 5 }},
+  { region: "midwest", seedH: 2, teamH: "Iowa State", recH: "26-6", seedL: 15, teamL: "Tennessee St.", recL: "22-11",
+    upset: 5, note: "Iowa State's defense is elite and their Big 12 record speaks volumes. Tennessee State's first appearance since 1994 is the story, not the outcome.",
+    layers: { seed: 2, momentum: 2, coach: 1, tempo: 2, ft: 2, chalk: 1, line: 1, distraction: 1, sharp: 1, anomaly: 2, diverge: 1, pretremor: 1, sixstep: 1, obfusc: 1, thermo: 1 }}
+];
+
+// ═══════════════════════════════════════════════════════════════
+// RENDERING — Don't edit below unless changing layout
+// ═══════════════════════════════════════════════════════════════
+
+const LAYER_LABELS = {
+  seed: "Seed Gap", momentum: "Momentum", coach: "Coaching", tempo: "Tempo",
+  ft: "FT%", chalk: "Chalk Corr.", line: "Line Move", distraction: "Distraction",
+  sharp: "Sharp/Pub", anomaly: "Anomaly", diverge: "Divergence", pretremor: "Pre-Tremor",
+  sixstep: "Six-Step", obfusc: "Obfuscation", thermo: "Thermo"
+};
+
+function getRiskClass(pct) {
+  if (pct >= 35) return "high";
+  if (pct >= 20) return "med";
+  return "low";
+}
+
+function getLayerClass(score) {
+  if (score >= 6) return "flag";
+  if (score >= 4) return "warn";
+  return "ok";
+}
+
+function renderMatchups(filter) {
+  const container = document.getElementById("matchups");
+  let sorted = [...MATCHUPS].sort((a, b) => b.upset - a.upset);
+  if (filter !== "all") sorted = sorted.filter(m => m.region === filter);
+
+  container.innerHTML = sorted.map((m, i) => {
+    const risk = getRiskClass(m.upset);
+    const layersHtml = Object.entries(m.layers).map(([key, val]) =>
+      `<div class="layer-item">
+        <span class="layer-name">${LAYER_LABELS[key]}</span>
+        <span class="layer-score ${getLayerClass(val)}">${val}/10</span>
+      </div>`
+    ).join('');
+
+    return `
+    <div class="matchup-card risk-${risk}" data-region="${m.region}" style="animation-delay: ${i * 0.03}s">
+      <div class="matchup-top">
+        <span class="matchup-region">${m.region} region</span>
+        <span class="upset-pct ${risk}">${m.upset}%</span>
+      </div>
+      <div class="matchup-teams">
+        <div class="team">
+          <div class="team-seed">#${m.seedH} Seed</div>
+          <div class="team-name">${m.teamH}</div>
+          <div class="team-record">${m.recH}</div>
+        </div>
+        <div class="vs-badge">vs</div>
+        <div class="team right">
+          <div class="team-seed">#${m.seedL} Seed</div>
+          <div class="team-name">${m.teamL}</div>
+          <div class="team-record">${m.recL}</div>
+        </div>
+      </div>
+      <div class="layers-grid collapsed" id="layers-${i}">${layersHtml}</div>
+      <button class="expand-btn" onclick="toggleLayers(${i}, this)">Show 15-Layer Breakdown ▾</button>
+      <div class="matchup-note">${m.note}</div>
+    </div>`;
+  }).join('');
+}
+
+function toggleLayers(index, btn) {
+  const grid = document.getElementById(`layers-${index}`);
+  const collapsed = grid.classList.toggle("collapsed");
+  btn.textContent = collapsed ? "Show 15-Layer Breakdown ▾" : "Hide Layers ▴";
+}
+
+function filterRegion(region) {
+  document.querySelectorAll('.filter-btn').forEach(b =>
+    b.classList.toggle('active', b.dataset.filter === region));
+  renderMatchups(region);
+}
+
+// Initial render
+renderMatchups("all");
+</script>
+
+</body>
+</html>
